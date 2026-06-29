@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ATLAS INTERACTIVO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <style>
+    :root {
+      --bg: #eef4fb;
+      --bg2: #f8fbff;
+      --card: rgba(255,255,255,0.82);
+      --card-solid: #ffffff;
+      --text: #17324d;
+      --muted: #607086;
+      --primary: #2b7cff;
+      --primary-dark: #1c5fd0;
+      --accent: #18b7a0;
+      --border: rgba(22, 52, 84, 0.12);
+      --shadow: 0 18px 40px rgba(20, 48, 76, 0.12);
+      --shadow-soft: 0 10px 25px rgba(20, 48, 76, 0.08);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: 'Inter', sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(43,124,255,0.10), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(24,183,160,0.10), transparent 24%),
+        linear-gradient(180deg, var(--bg2), var(--bg));
+    }
+
+    .app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .hero {
+      padding: 28px 18px 14px;
+      text-align: center;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3.25rem);
+      letter-spacing: 0.08em;
+      font-weight: 800;
+    }
+
+    .hero .tag {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 10px 16px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.72);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .toolbar {
+      width: min(1200px, calc(100% - 24px));
+      margin: 0 auto 16px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .tool-btn {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.86);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      border-radius: 18px;
+      padding: 14px 16px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      cursor: pointer;
+      box-shadow: var(--shadow-soft);
+      transition: transform .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+
+    .tool-btn:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+    .tool-btn.active { background: linear-gradient(135deg, var(--primary), #6aa6ff); color: #fff; border-color: transparent; }
+
+    .main {
+      width: min(1200px, calc(100% - 24px));
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.8fr 1fr;
+      gap: 16px;
+      flex: 1;
+      padding-bottom: 14px;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .map-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 640px;
+    }
+
+    .search-bar {
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.58);
+    }
+
+    .search-bar label {
+      font-size: 0.92rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+      position: relative;
+      flex-wrap: wrap;
+    }
+
+    .search-row input {
+      flex: 1 1 260px;
+      border: 1px solid rgba(22, 52, 84, 0.16);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      outline: none;
+      background: rgba(255,255,255,0.92);
+    }
+
+    .search-row input:focus {
+      border-color: rgba(43,124,255,0.55);
+      box-shadow: 0 0 0 4px rgba(43,124,255,0.10);
+    }
+
+    .search-row button {
+      border: none;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-weight: 700;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent), #3ed0ba);
+      color: #fff;
+    }
+
+    .suggestions {
+      position: absolute;
+      left: 0;
+      top: calc(100% + 6px);
+      width: min(100%, 420px);
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: none;
+      z-index: 20;
+      max-height: 270px;
+      overflow-y: auto;
+    }
+
+    .suggestions.show { display: block; }
+    .suggestion-item {
+      padding: 12px 14px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(0,0,0,0.05);
+    }
+    .suggestion-item:hover { background: rgba(43,124,255,0.08); }
+    .suggestion-item strong { display: block; }
+    .suggestion-item span { color: var(--muted); font-size: 0.88rem; }
+
+    #map {
+      height: 100%;
+      min-height: 560px;
+      width: 100%;
+    }
+
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 640px;
+    }
+
+    .info-header {
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.58);
+    }
+
+    .info-header h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+    }
+
+    .info-body {
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .country-title {
+      margin: 0;
+      font-size: 1.7rem;
+      font-weight: 800;
+      color: var(--primary-dark);
+    }
+
+    .country-meta {
+      display: grid;
+      gap: 10px;
+    }
+
+    .meta-card {
+      background: rgba(255,255,255,0.86);
+      border: 1px solid rgba(22,52,84,0.10);
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+
+    .meta-card .label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+      font-weight: 700;
+    }
+
+    .meta-card .value {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .description {
+      background: linear-gradient(180deg, rgba(43,124,255,0.08), rgba(24,183,160,0.05));
+      border: 1px solid rgba(43,124,255,0.12);
+      border-radius: 18px;
+      padding: 14px;
+      line-height: 1.6;
+      color: #2e4158;
+      min-height: 120px;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.85);
+      border: 1px solid rgba(22,52,84,0.1);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .footer {
+      width: min(1200px, calc(100% - 24px));
+      margin: 0 auto 18px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+      padding: 14px 12px;
+    }
+
+    /* Quiz modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(14, 24, 39, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal {
+      width: min(720px, 100%);
+      background: #fff;
+      border-radius: 24px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.28);
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 18px 20px;
+      background: linear-gradient(135deg, var(--primary), #7aaeff);
+      color: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .modal-head h3 { margin: 0; font-size: 1.25rem; }
+
+    .close-btn {
+      border: none;
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 1.1rem;
+    }
+
+    .modal-body {
+      padding: 20px;
+    }
+
+    .question {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 0 0 14px;
+    }
+
+    .answers {
+      display: grid;
+      gap: 10px;
+    }
+
+    .answer {
+      border: 1px solid rgba(22,52,84,0.14);
+      background: rgba(248,251,255,0.95);
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      text-align: left;
+      font-weight: 600;
+      transition: transform .15s ease, background .15s ease;
+    }
+    .answer:hover { transform: translateY(-1px); }
+    .answer.selected { background: rgba(43,124,255,0.10); border-color: rgba(43,124,255,0.4); }
+    .answer.correct { background: rgba(24,183,160,0.14); border-color: rgba(24,183,160,0.5); }
+    .answer.wrong { background: rgba(255,88,88,0.12); border-color: rgba(255,88,88,0.45); }
+
+    .quiz-actions {
+      margin-top: 18px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .quiz-actions .left, .quiz-actions .right {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .secondary-btn, .primary-btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .secondary-btn { background: #eef4fb; color: var(--text); }
+    .primary-btn { background: linear-gradient(135deg, var(--primary), #6aa6ff); color: #fff; }
+
+    .score {
+      font-weight: 800;
+      color: var(--primary-dark);
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 980px) {
+      .main { grid-template-columns: 1fr; }
+      .map-panel, .info-panel { min-height: auto; }
+      #map { min-height: 520px; }
+    }
+
+    @media (max-width: 720px) {
+      .toolbar { grid-template-columns: 1fr; }
+      .hero { padding-top: 22px; }
+      .search-row { flex-direction: column; }
+      .search-row button { width: 100%; }
+      .suggestions { width: 100%; }
+      #map { min-height: 420px; }
+      .modal-body { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="hero">
+      <h1>ATLAS INTERACTIVO</h1>
+      <div class="tag">Aplicación Web, Educativa y Geográfica</div>
+    </header>
+
+    <nav class="toolbar" aria-label="Barra de herramientas">
+      <button class="tool-btn active" id="mapTab">Mapa Digital</button>
+      <button class="tool-btn" id="searchTab">Búsqueda por país</button>
+      <button class="tool-btn" id="quizTab">Quiz de Conocimiento</button>
+    </nav>
+
+    <main class="main">
+      <section class="panel map-panel">
+        <div class="search-bar" id="searchSection">
+          <label for="countrySearch">Búsqueda por país</label>
+          <div class="search-row">
+            <div style="position:relative; flex:1 1 260px;">
+              <input id="countrySearch" list="countryList" type="text" placeholder="Escribe un país de Norteamérica o del mundo..." autocomplete="off" />
+              <div id="suggestions" class="suggestions"></div>
+            </div>
+            <button id="goCountry">Buscar</button>
+          </div>
+        </div>
+        <div id="map"></div>
+      </section>
+
+      <aside class="panel info-panel">
+        <div class="info-header">
+          <h2>FICHA DEL PAÍS:</h2>
+        </div>
+        <div class="info-body">
+          <h3 class="country-title" id="countryName">América del Norte</h3>
+          <div class="badge-row">
+            <span class="badge">Mapa interactivo</span>
+            <span class="badge">Selecciona un país</span>
+            <span class="badge">Datos educativos</span>
+          </div>
+          <div class="country-meta">
+            <div class="meta-card">
+              <span class="label">Nombre del país</span>
+              <div class="value" id="metaCountry">Estados Unidos, Canadá, México y más</div>
+            </div>
+            <div class="meta-card">
+              <span class="label">Capital</span>
+              <div class="value" id="metaCapital">Haz clic en un país para ver su capital</div>
+            </div>
+            <div class="meta-card">
+              <span class="label">Región</span>
+              <div class="value" id="metaRegion">Norteamérica</div>
+            </div>
+            <div class="meta-card">
+              <span class="label">Dato curioso</span>
+              <div class="value" id="metaFact">Aquí aparecerá un dato interesante del país seleccionado.</div>
+            </div>
+          </div>
+          <div class="description" id="metaDescription">
+            Lorem ipsum dolor sit amet, consectetur adipiscing elit. Selecciona un país desde el mapa o búscalo para actualizar esta ficha con información real y educativa.
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">© Derechos de autor | Miguel Ángel Argueta Portillo, Fredy Alexander Ramírez Martínez</footer>
+  </div>
+
+  <div class="modal-backdrop" id="quizModal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
+      <div class="modal-head">
+        <h3 id="quizTitle">Quiz de Conocimiento</h3>
+        <button class="close-btn" id="closeQuiz" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="quizContent"></div>
+        <div class="quiz-actions">
+          <div class="left">
+            <button class="secondary-btn" id="prevQuestion">Anterior</button>
+            <button class="secondary-btn" id="nextQuestion">Siguiente</button>
+          </div>
+          <div class="right">
+            <span class="score" id="quizScore">Puntuación: 0/0</span>
+            <button class="primary-btn" id="finishQuiz">Finalizar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <datalist id="countryList"></datalist>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const countryData = {
+      "Canada": {
+        capital: "Ottawa",
+        region: "América del Norte",
+        fact: "Tiene la costa más larga del mundo y dos idiomas oficiales a nivel federal.",
+        description: "Canadá es un país extenso y diverso, famoso por sus paisajes naturales, lagos y bosques. Su capital es Ottawa y su sistema político es una monarquía constitucional parlamentaria.",
+        center: [56.1304, -106.3468],
+        zoom: 3.7,
+        aliases: ["canadá"]
+      },
+      "United States of America": {
+        capital: "Washington, D. C.",
+        region: "América del Norte",
+        fact: "Es uno de los países con mayor diversidad geográfica del planeta.",
+        description: "Estados Unidos es una nación grande e influyente, con 50 estados y una enorme variedad de climas, culturas y paisajes.",
+        center: [39.8283, -98.5795],
+        zoom: 3.8,
+        aliases: ["usa", "ee. uu.", "estados unidos", "estados unidos de américa"]
+      },
+      "Mexico": {
+        capital: "Ciudad de México",
+        region: "América del Norte",
+        fact: "Es uno de los países con más sitios declarados Patrimonio Mundial por la UNESCO.",
+        description: "México combina una gran riqueza histórica, cultural y gastronómica, con una enorme diversidad de paisajes y tradiciones.",
+        center: [23.6345, -102.5528],
+        zoom: 4.6,
+        aliases: ["méxico"]
+      },
+      "Guatemala": {
+        capital: "Ciudad de Guatemala",
+        region: "Centroamérica",
+        fact: "Tiene una gran riqueza maya y muchos volcanes activos.",
+        description: "Guatemala destaca por su herencia cultural, sus paisajes volcánicos y su importante legado histórico maya.",
+        center: [15.7835, -90.2308],
+        zoom: 6.2,
+        aliases: []
+      },
+      "Belize": {
+        capital: "Belmopán",
+        region: "Centroamérica",
+        fact: "Es el único país de Centroamérica donde el idioma oficial es el inglés.",
+        description: "Belice es conocido por su biodiversidad marina, arrecifes y selvas tropicales.",
+        center: [17.1899, -88.4976],
+        zoom: 7,
+        aliases: ["belice"]
+      },
+      "Honduras": {
+        capital: "Tegucigalpa",
+        region: "Centroamérica",
+        fact: "Posee una de las barreras de coral más importantes del continente.",
+        description: "Honduras cuenta con una gran variedad natural y cultural, desde costas hasta zonas montañosas.",
+        center: [15.2, -86.2419],
+        zoom: 6.5,
+        aliases: []
+      },
+      "El Salvador": {
+        capital: "San Salvador",
+        region: "Centroamérica",
+        fact: "Es el país más pequeño de Centroamérica, pero con gran densidad poblacional.",
+        description: "El Salvador es reconocido por su cultura, sus volcanes y su costa en el océano Pacífico.",
+        center: [13.7942, -88.8965],
+        zoom: 7.4,
+        aliases: ["elsalvador"]
+      },
+      "Nicaragua": {
+        capital: "Managua",
+        region: "Centroamérica",
+        fact: "Tiene grandes lagos y volcanes, además de una biodiversidad notable.",
+        description: "Nicaragua se caracteriza por su naturaleza extensa, lagos, volcanes y diversidad ecológica.",
+        center: [12.8654, -85.2072],
+        zoom: 6.4,
+        aliases: []
+      },
+      "Costa Rica": {
+        capital: "San José",
+        region: "Centroamérica",
+        fact: "Es muy reconocida por su compromiso con la conservación ambiental.",
+        description: "Costa Rica es famosa por sus parques nacionales, biodiversidad y modelo de desarrollo sostenible.",
+        center: [9.7489, -83.7534],
+        zoom: 7,
+        aliases: ["costarica"]
+      },
+      "Panama": {
+        capital: "Ciudad de Panamá",
+        region: "Centroamérica",
+        fact: "Su canal conecta dos océanos y es clave para el comercio mundial.",
+        description: "Panamá es estratégico por el Canal de Panamá, que une el Atlántico y el Pacífico.",
+        center: [8.538, -80.7821],
+        zoom: 7.2,
+        aliases: ["panamá"]
+      }
+    };
+
+    const quizQuestions = [
+      {
+        q: "¿Cuál es la capital de México?",
+        options: ["Guadalajara", "Ciudad de México", "Monterrey", "Puebla"],
+        answer: 1
+      },
+      {
+        q: "¿Qué país tiene Ottawa como capital?",
+        options: ["Estados Unidos", "Canadá", "México", "Belice"],
+        answer: 1
+      },
+      {
+        q: "¿En qué región se ubica Guatemala?",
+        options: ["Europa", "Asia", "Centroamérica", "Oceanía"],
+        answer: 2
+      },
+      {
+        q: "¿Cuál es la capital de Estados Unidos?",
+        options: ["Nueva York", "Los Ángeles", "Washington, D. C.", "Chicago"],
+        answer: 2
+      }
+    ];
+
+    const map = L.map('map', { zoomControl: true }).setView([37, -100], 3.8);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const countryList = document.getElementById('countryList');
+    const searchInput = document.getElementById('countrySearch');
+    const suggestions = document.getElementById('suggestions');
+    const goCountry = document.getElementById('goCountry');
+
+    const countryNameEl = document.getElementById('countryName');
+    const metaCountry = document.getElementById('metaCountry');
+    const metaCapital = document.getElementById('metaCapital');
+    const metaRegion = document.getElementById('metaRegion');
+    const metaFact = document.getElementById('metaFact');
+    const metaDescription = document.getElementById('metaDescription');
+
+    const quizModal = document.getElementById('quizModal');
+    const quizContent = document.getElementById('quizContent');
+    const quizScore = document.getElementById('quizScore');
+    const closeQuiz = document.getElementById('closeQuiz');
+    const finishQuiz = document.getElementById('finishQuiz');
+    const prevQuestion = document.getElementById('prevQuestion');
+    const nextQuestion = document.getElementById('nextQuestion');
+
+    const mapTab = document.getElementById('mapTab');
+    const searchTab = document.getElementById('searchTab');
+    const quizTab = document.getElementById('quizTab');
+    const searchSection = document.getElementById('searchSection');
+
+    let geoLayer = null;
+    let currentQuestion = 0;
+    let answers = Array(quizQuestions.length).fill(null);
+    let quizFinished = false;
+    let selectedLayer = null;
+    let worldDataReady = false;
+
+    function normalize(text) {
+      return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    }
+
+    function allCountryNames() {
+      return Object.keys(countryData);
+    }
+
+    function fillDatalist() {
+      countryList.innerHTML = allCountryNames().map(name => `<option value="${name}"></option>`).join('');
+    }
+
+    function showCountry(name) {
+      const data = countryData[name];
+      if (!data) return;
+      countryNameEl.textContent = name;
+      metaCountry.textContent = name;
+      metaCapital.textContent = data.capital;
+      metaRegion.textContent = data.region;
+      metaFact.textContent = data.fact;
+      metaDescription.textContent = data.description;
+      searchInput.value = name;
+
+      if (data.bounds && geoLayer) {
+        map.fitBounds(data.bounds, { padding: [28, 28] });
+      } else {
+        map.setView(data.center, data.zoom);
+      }
+
+      if (selectedLayer) {
+        geoLayer && geoLayer.resetStyle(selectedLayer);
+        selectedLayer = null;
+      }
+    }
+
+    function updateSuggestions(query) {
+      const q = normalize(query);
+      if (!q) {
+        suggestions.classList.remove('show');
+        suggestions.innerHTML = '';
+        return;
+      }
+      const matches = allCountryNames().filter(name => {
+        const data = countryData[name];
+        const blob = [name, ...(data.aliases || [])].join(' ');
+        return normalize(blob).includes(q);
+      }).slice(0, 8);
+
+      if (!matches.length) {
+        suggestions.innerHTML = `<div class="suggestion-item"><strong>No hay resultados</strong><span>Prueba con México, Canadá, Guatemala...</span></div>`;
+        suggestions.classList.add('show');
+        return;
+      }
+
+      suggestions.innerHTML = matches.map(name => {
+        const d = countryData[name];
+        return `<div class="suggestion-item" data-name="${name}"><strong>${name}</strong><span>${d.capital} · ${d.region}</span></div>`;
+      }).join('');
+      suggestions.classList.add('show');
+    }
+
+    function findCountryByInput(value) {
+      const q = normalize(value);
+      return allCountryNames().find(name => {
+        const data = countryData[name];
+        const blob = [name, ...(data.aliases || [])].join(' ');
+        return normalize(blob) === q || normalize(blob).includes(q);
+      });
+    }
+
+    function openQuiz() {
+      quizModal.classList.add('show');
+      quizModal.setAttribute('aria-hidden', 'false');
+      renderQuestion();
+      updateScore();
+      quizTab.classList.add('active');
+    }
+
+    function closeQuizModal() {
+      quizModal.classList.remove('show');
+      quizModal.setAttribute('aria-hidden', 'true');
+      quizTab.classList.remove('active');
+    }
+
+    function renderQuestion() {
+      const q = quizQuestions[currentQuestion];
+      quizContent.innerHTML = `
+        <p class="question">${currentQuestion + 1}. ${q.q}</p>
+        <div class="answers">
+          ${q.options.map((option, i) => `
+            <button class="answer ${answers[currentQuestion] === i ? 'selected' : ''}" data-index="${i}">${option}</button>
+          `).join('')}
+        </div>
+      `;
+
+      quizContent.querySelectorAll('.answer').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (quizFinished) return;
+          answers[currentQuestion] = Number(btn.dataset.index);
+          renderQuestion();
+          updateScore();
+        });
+      });
+
+      prevQuestion.disabled = currentQuestion === 0;
+      nextQuestion.disabled = currentQuestion === quizQuestions.length - 1;
+    }
+
+    function updateScore() {
+      const score = answers.reduce((acc, ans, i) => acc + (ans === quizQuestions[i].answer ? 1 : 0), 0);
+      quizScore.textContent = `Puntuación: ${score}/${quizQuestions.length}`;
+    }
+
+    function finishQuizNow() {
+      quizFinished = true;
+      const score = answers.reduce((acc, ans, i) => acc + (ans === quizQuestions[i].answer ? 1 : 0), 0);
+      quizContent.innerHTML = `
+        <div style="text-align:center; padding: 18px 0;">
+          <h3 style="margin-top:0; font-size:1.6rem;">Resultado final</h3>
+          <p style="font-size:1.15rem; line-height:1.6;">Obtuviste <strong>${score} de ${quizQuestions.length}</strong>.</p>
+          <p style="color:#607086;">¡Buen trabajo! Puedes volver a abrir el quiz para intentarlo de nuevo.</p>
+        </div>
+      `;
+      quizScore.textContent = `Puntuación final: ${score}/${quizQuestions.length}`;
+    }
+
+    prevQuestion.addEventListener('click', () => {
+      if (currentQuestion > 0) {
+        currentQuestion--;
+        renderQuestion();
+        updateScore();
+      }
+    });
+
+    nextQuestion.addEventListener('click', () => {
+      if (currentQuestion < quizQuestions.length - 1) {
+        currentQuestion++;
+        renderQuestion();
+        updateScore();
+      }
+    });
+
+    finishQuiz.addEventListener('click', finishQuizNow);
+    closeQuiz.addEventListener('click', closeQuizModal);
+    quizModal.addEventListener('click', (e) => {
+      if (e.target === quizModal) closeQuizModal();
+    });
+
+    mapTab.addEventListener('click', () => {
+      mapTab.classList.add('active');
+      searchTab.classList.remove('active');
+      quizTab.classList.remove('active');
+      searchSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    searchTab.addEventListener('click', () => {
+      searchTab.classList.add('active');
+      mapTab.classList.remove('active');
+      quizTab.classList.remove('active');
+      searchInput.focus();
+      searchSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    quizTab.addEventListener('click', () => {
+      mapTab.classList.remove('active');
+      searchTab.classList.remove('active');
+      openQuiz();
+    });
+
+    searchInput.addEventListener('input', (e) => updateSuggestions(e.target.value));
+    searchInput.addEventListener('focus', (e) => updateSuggestions(e.target.value));
+    document.addEventListener('click', (e) => {
+      if (!suggestions.contains(e.target) && e.target !== searchInput) {
+        suggestions.classList.remove('show');
+      }
+    });
+
+    suggestions.addEventListener('click', (e) => {
+      const item = e.target.closest('.suggestion-item');
+      if (!item || !item.dataset.name) return;
+      showCountry(item.dataset.name);
+      suggestions.classList.remove('show');
+    });
+
+    goCountry.addEventListener('click', () => {
+      const match = findCountryByInput(searchInput.value);
+      if (match) {
+        showCountry(match);
+        suggestions.classList.remove('show');
+      } else {
+        alert('No encontré ese país en la lista educativa. Prueba con Canadá, México, Estados Unidos, Guatemala, Belice, Honduras, El Salvador, Nicaragua, Costa Rica o Panamá.');
+      }
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        goCountry.click();
+      }
+    });
+
+    async function loadGeoJSON() {
+      try {
+        const url = 'https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson';
+        const res = await fetch(url);
+        const data = await res.json();
+
+        const lookup = {
+          "Canada": ["Canada"],
+          "United States of America": ["United States of America", "United States", "USA"],
+          "Mexico": ["Mexico"],
+          "Guatemala": ["Guatemala"],
+          "Belize": ["Belize"],
+          "Honduras": ["Honduras"],
+          "El Salvador": ["El Salvador"],
+          "Nicaragua": ["Nicaragua"],
+          "Costa Rica": ["Costa Rica"],
+          "Panama": ["Panama"]
+        };
+
+        geoLayer = L.geoJSON(data, {
+          style: feature => {
+            const name = feature.properties.ADMIN;
+            const isNA = Object.keys(lookup).some(k => lookup[k].includes(name));
+            return {
+              color: isNA ? '#2b7cff' : '#aab8c8',
+              weight: isNA ? 1.4 : 0.7,
+              fillColor: isNA ? '#8fc1ff' : '#dde5ef',
+              fillOpacity: isNA ? 0.58 : 0.18
+            };
+          },
+          onEachFeature: (feature, layer) => {
+            const admin = feature.properties.ADMIN;
+            const matchedName = Object.keys(lookup).find(k => lookup[k].includes(admin));
+            if (matchedName) {
+              const d = countryData[matchedName];
+              d.bounds = layer.getBounds();
+              layer.bindTooltip(matchedName, { sticky: true });
+              layer.on('click', () => {
+                if (selectedLayer) geoLayer.resetStyle(selectedLayer);
+                selectedLayer = layer;
+                layer.setStyle({ weight: 2.5, color: '#18b7a0', fillColor: '#baf4ea', fillOpacity: 0.82 });
+                showCountry(matchedName);
+              });
+            }
+          }
+        }).addTo(map);
+
+        worldDataReady = true;
+        map.fitBounds([ [5, -170], [75, -45] ]);
+        showCountry('Canada');
+      } catch (err) {
+        console.error('No se pudo cargar el GeoJSON', err);
+        document.getElementById('map').innerHTML = `
+          <div style="padding:24px; line-height:1.7;">
+            <h3 style="margin-top:0;">No se pudo cargar el mapa interactivo</h3>
+            <p>Revisa tu conexión a internet, porque el mapa usa una capa externa de GeoJSON y teselas de OpenStreetMap.</p>
+            <p>Mientras tanto, el buscador y el quiz siguen funcionando.</p>
+          </div>
+        `;
+      }
+    }
+
+    fillDatalist();
+    loadGeoJSON();
+  </script>
+</body>
+</html>
